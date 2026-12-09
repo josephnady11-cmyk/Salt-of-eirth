@@ -1,6 +1,12 @@
 package com.saltofearth.salt
 
 import android.os.Bundle
+import android.media.MediaRecorder
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -134,23 +140,130 @@ fun ChatsScreen(onChat: (ChatItem) -> Unit, onSearch: () -> Unit, onGroups: () -
 
 @Composable
 fun ConversationScreen(chat: ChatItem, onBack: () -> Unit) {
+    val context = LocalContext.current
     var message by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf("Hey! Welcome to Salt 👋", "How are you doing today?")) }
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+    var selectedAttachment by remember { mutableStateOf<String?>(null) }
+    var isRecording by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingPath by remember { mutableStateOf<String?>(null) }
+
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) selectedAttachment = "صورة مرفقة"
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) selectedAttachment = "ملف مرفق"
+    }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) selectedAttachment = "صورة من الكاميرا"
+    }
+
+    fun startVoiceRecording() {
+        try {
+            val output = java.io.File(context.cacheDir, "salt_voice_${System.currentTimeMillis()}.m4a")
+            val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setOutputFile(output.absolutePath)
+            r.prepare()
+            r.start()
+            recorder = r
+            recordingPath = output.absolutePath
+            isRecording = true
+        } catch (_: Exception) {
+            recorder?.release()
+            recorder = null
+            isRecording = false
+            Toast.makeText(context, "تعذر بدء التسجيل. تأكد من السماح باستخدام الميكروفون.", Toast.LENGTH_LONG).show()
+        }
+    }
+    fun stopVoiceRecording() {
+        try {
+            recorder?.stop()
+            recordingPath?.let { path ->
+                if (java.io.File(path).exists()) messages = messages + "🎤 رسالة صوتية مسجلة"
+            }
+        } catch (_: Exception) {
+            Toast.makeText(context, "التسجيل قصير جدًا أو لم يكتمل.", Toast.LENGTH_SHORT).show()
+        } finally {
+            recorder?.release()
+            recorder = null
+            recordingPath = null
+            isRecording = false
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceRecording()
+        else Toast.makeText(context, "اسمح لـ Salt باستخدام الميكروفون لتسجيل رسالة صوتية.", Toast.LENGTH_LONG).show()
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().background(SurfaceDark).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
             Avatar(chat.initials, chat.tint, chat.online, 42)
-            Column(Modifier.weight(1f).padding(start = 10.dp)) { Text(chat.name, color = NameBlue, fontWeight = FontWeight.Bold); Text(if (chat.online) "online" else "last seen recently", color = Lime, fontSize = 10.sp) }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(chat.name, color = NameBlue, fontWeight = FontWeight.Bold)
+                Text(if (chat.online) "online" else "last seen recently", color = Lime, fontSize = 10.sp)
+            }
             IconButton(onClick = {}) { Icon(Icons.Default.Call, null, tint = Lime) }
             IconButton(onClick = {}) { Icon(Icons.Default.Videocam, null, tint = Lime) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
-            items(messages) { msg -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Text(msg, Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp)).background(Color(0xFF17452A)).padding(horizontal = 15.dp, vertical = 12.dp), color = TextMain, fontSize = 14.sp) } }
+            items(messages) { msg ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(msg, Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp)).background(Color(0xFF17452A)).padding(horizontal = 15.dp, vertical = 12.dp), color = TextMain, fontSize = 14.sp)
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth().background(SurfaceDark).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {}) { Icon(Icons.Default.Add, null, tint = Lime) }
-            OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message…", color = TextMuted) }, maxLines = 3, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFF2A352D), focusedBorderColor = Lime))
-            IconButton(onClick = { if (message.isNotBlank()) { messages = messages + message; message = "" } }) { Icon(Icons.Default.Send, null, tint = Lime) }
+        if (selectedAttachment != null) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF1B2B20)).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AttachFile, null, tint = Lime, modifier = Modifier.size(17.dp))
+                Text(selectedAttachment!!, color = TextMain, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                IconButton(onClick = { selectedAttachment = null }) { Icon(Icons.Default.Close, null, tint = TextMuted) }
+            }
+        }
+        if (isRecording) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF321B1B)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(Color.Red))
+                Text(" جاري تسجيل الرسالة الصوتية…", color = TextMain, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                TextButton(onClick = { stopVoiceRecording() }) { Text("إيقاف", color = Lime) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(SurfaceDark).padding(horizontal = 5.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { galleryPicker.launch("image/*") }) { Icon(Icons.Default.Image, "اختيار صورة", tint = Lime) }
+            IconButton(onClick = {
+                if (isRecording) stopVoiceRecording()
+                else microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            }) { Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, "رسالة صوتية", tint = if (isRecording) Color.Red else Lime) }
+            IconButton(onClick = { showAttachmentMenu = true }) { Icon(Icons.Default.AddCircle, "المزيد من المرفقات", tint = Lime) }
+            OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f),
+                placeholder = { Text("اكتب رسالة…", color = TextMuted, fontSize = 13.sp) }, maxLines = 3,
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFF2A352D), focusedBorderColor = Lime))
+            IconButton(onClick = {
+                if (message.isNotBlank() || selectedAttachment != null) {
+                    messages = messages + listOfNotNull(selectedAttachment, message.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    message = ""
+                    selectedAttachment = null
+                }
+            }) { Icon(Icons.Default.Send, null, tint = Lime) }
+        }
+    }
+    if (showAttachmentMenu) {
+        ModalBottomSheet(onDismissRequest = { showAttachmentMenu = false }, containerColor = SurfaceDark, contentColor = TextMain) {
+            Text("إضافة إلى المحادثة", modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().clickable { showAttachmentMenu = false; cameraPicker.launch(null) }.padding(horizontal = 22.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CameraAlt, null, tint = Lime); Text("  الكاميرا", fontSize = 15.sp)
+            }
+            Row(Modifier.fillMaxWidth().clickable { showAttachmentMenu = false; galleryPicker.launch("image/*") }.padding(horizontal = 22.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.PhotoLibrary, null, tint = Lime); Text("  الصور والمعرض", fontSize = 15.sp)
+            }
+            Row(Modifier.fillMaxWidth().clickable { showAttachmentMenu = false; documentPicker.launch("*/*") }.padding(horizontal = 22.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Description, null, tint = Lime); Text("  مستند أو ملف", fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(22.dp))
         }
     }
 }
