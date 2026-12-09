@@ -74,33 +74,19 @@ create policy profiles_update_self on public.profiles
 for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
 create policy conversations_read_members on public.conversations
-for select to authenticated using (
-  exists (select 1 from public.conversation_members m
-          where m.conversation_id = id and m.user_id = auth.uid())
-);
+for select to authenticated using (public.is_conversation_member(id));
 create policy memberships_read_peers on public.conversation_members
-for select to authenticated using (
-  exists (select 1 from public.conversation_members mine
-          where mine.conversation_id = conversation_id and mine.user_id = auth.uid())
-);
+for select to authenticated using (public.is_conversation_member(conversation_id));
 -- No direct INSERT/UPDATE/DELETE policies for memberships or conversations.
 -- Membership changes must go through the validated RPC functions below.
 
 create policy messages_read_members on public.messages
-for select to authenticated using (
-  exists (select 1 from public.conversation_members m
-          where m.conversation_id = conversation_id and m.user_id = auth.uid())
-);
+for select to authenticated using (public.is_conversation_member(conversation_id));
 create policy messages_insert_members on public.messages
-for insert to authenticated with check (
-  sender_id = auth.uid() and exists (
-    select 1 from public.conversation_members m
-    where m.conversation_id = conversation_id and m.user_id = auth.uid()
-  )
-);
+for insert to authenticated with check (sender_id = auth.uid() and public.is_conversation_member(conversation_id));
 create policy messages_update_own on public.messages
 for update to authenticated using (sender_id = auth.uid())
-with check (sender_id = auth.uid());
+with check (sender_id = auth.uid() and public.is_conversation_member(conversation_id));
 create policy receipts_read_conversation on public.message_receipts
 for select to authenticated using (
   exists (select 1 from public.messages msg
@@ -161,7 +147,7 @@ begin
   if p_new_role not in ('moderator','member') then raise exception 'Invalid role'; end if;
   select role into v_actor_role from public.conversation_members
    where conversation_id = p_conversation_id and user_id = auth.uid();
-  if v_actor_role <> 'owner' then raise exception 'Only the group owner can change moderator roles'; end if;
+  if v_actor_role is distinct from 'owner' then raise exception 'Only the group owner can change moderator roles'; end if;
   update public.conversation_members
      set role = p_new_role
    where conversation_id = p_conversation_id
@@ -187,6 +173,9 @@ begin
    where conversation_id = p_conversation_id and user_id = p_target_user_id;
   if v_target_role is null then raise exception 'Member not found'; end if;
   if p_target_user_id = auth.uid() then
+    if v_target_role = 'owner' and exists (select 1 from public.conversation_members where conversation_id = p_conversation_id and user_id <> auth.uid()) then
+      raise exception 'Transfer ownership before leaving this group';
+    end if;
     delete from public.conversation_members
      where conversation_id = p_conversation_id and user_id = auth.uid();
   elsif v_actor_role = 'owner' and v_target_role <> 'owner' then
@@ -201,6 +190,9 @@ begin
 end;
 $$;
 
+revoke all on function public.create_conversation(uuid[], text, boolean) from public;
+revoke all on function public.set_group_member_role(uuid, uuid, text) from public;
+revoke all on function public.remove_group_member(uuid, uuid) from public;
 grant execute on function public.create_conversation(uuid[], text, boolean) to authenticated;
 grant execute on function public.set_group_member_role(uuid, uuid, text) to authenticated;
 grant execute on function public.remove_group_member(uuid, uuid) to authenticated;
