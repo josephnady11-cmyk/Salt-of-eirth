@@ -288,15 +288,22 @@ fun SimpleScreen(title: String, subtitle: String, icon: androidx.compose.ui.grap
 fun ProfileScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
         IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
-        Spacer(Modifier.height(30.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Avatar("JN", Color(0xFF28734A), true, 104) }
-        Spacer(Modifier.height(14.dp)); Text("Your Salt profile", color = TextMain, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
+        var bio by remember { mutableStateOf("") }
+        var photoSelected by remember { mutableStateOf(false) }
+        val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> photoSelected = uri != null }
+        Spacer(Modifier.height(22.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Avatar("JN", Color(0xFF28734A), true, 104) }
+        TextButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (photoSelected) "تم اختيار صورة (معاينة)" else "اختيار صورة شخصية", color = Lime) }
+        Spacer(Modifier.height(8.dp)); Text("Your Salt profile", color = TextMain, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text("Profile photo and account details", color = TextMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(value = bio, onValueChange = { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("السيرة الذاتية") }, placeholder = { Text("اكتب نبذة قصيرة عن نفسك") }, supportingText = { Text(bio.length.toString() + "/160") }, maxLines = 3, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFF2A352D), focusedBorderColor = Lime))
+        Spacer(Modifier.height(18.dp))
         listOf("Account", "Notifications", "Privacy & Security", "Storage & Data", "Appearance", "Help").forEach { label ->
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceDark).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, color = TextMain, modifier = Modifier.weight(1f), fontSize = 14.sp); Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
             }
         }
-        Spacer(Modifier.height(14.dp)); Text("واجهة تجريبية: حفظ السيرة والصورة ومزامنة الحساب تحتاج ربط الخدمة الخلفية.", color = TextMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(14.dp)); Text("الصورة والسيرة في هذه المعاينة غير متزامنتين؛ الحفظ الدائم يحتاج ربط الحساب.", color = TextMuted, fontSize = 11.sp)
     }
 }
