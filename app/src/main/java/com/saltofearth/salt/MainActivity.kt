@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
 data class ChatItem(val name: String, val message: String, val time: String, val unread: Int = 0, val initials: String, val tint: Color, val online: Boolean = false, val group: Boolean = false)
 
 private val sampleChats = listOf(
+    ChatItem("ChatGPT", "مساعدك الذكي", "ثابت", 0, "AI", Color(0xFF168B65)),
+    ChatItem("Salt Translator", "المترجم الذكي", "ثابت", 0, "TR", Color(0xFF397FC5)),
+    ChatItem("محادثتي", "مساحة خاصة لنفسي", "ثابت", 0, "ME", Color(0xFF9B6ACB)),
     ChatItem("Mariam Nady", "Are we meeting today?", "9:42 PM", 2, "MN", Color(0xFF8B5CF6), true),
     ChatItem("Family Group", "Mina: Dinner is ready 🍲", "8:50 PM", 5, "FG", Color(0xFFB77945), group = true),
     ChatItem("Peter Samir", "Voice message · 0:18", "7:32 PM", initials = "PS", tint = Color(0xFF2C9B83), online = true),
@@ -240,7 +243,7 @@ fun ConversationScreen(chat: ChatItem, onBack: () -> Unit) {
                 else microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
             }) { Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, "رسالة صوتية", tint = if (isRecording) Color.Red else Lime) }
             IconButton(onClick = { showAttachmentMenu = true }) { Icon(Icons.Default.AddCircle, "المزيد من المرفقات", tint = Lime) }
-            OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f),
+            OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f).imePadding(),
                 placeholder = { Text("اكتب رسالة…", color = TextMuted, fontSize = 13.sp) }, maxLines = 3,
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFF2A352D), focusedBorderColor = Lime))
@@ -294,6 +297,6 @@ fun ProfileScreen(onBack: () -> Unit) {
                 Text(label, color = TextMain, modifier = Modifier.weight(1f), fontSize = 14.sp); Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
             }
         }
-        Spacer(Modifier.height(14.dp)); Text("Preview only · Account, photo upload and push notifications are not connected yet.", color = TextMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(14.dp)); Text("واجهة تجريبية: حفظ السيرة والصورة ومزامنة الحساب تحتاج ربط الخدمة الخلفية.", color = TextMuted, fontSize = 11.sp)
     }
 }
