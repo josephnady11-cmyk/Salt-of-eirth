@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,9 +64,14 @@ private val sampleChats = listOf(
 fun SaltApp() {
     var page by remember { mutableStateOf("chats") }
     var selected by remember { mutableStateOf<ChatItem?>(null) }
+    var showWelcome by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(1800)
+        showWelcome = false
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = Lime, onPrimary = Bg, background = Bg, surface = SurfaceDark, onSurface = TextMain)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
-            when (page) {
+            if (showWelcome) WelcomeScreen() else when (page) {
                 "chats" -> ChatsScreen(
                     onChat = { selected = it; page = "conversation" },
                     onSearch = { page = "search" }, onGroups = { page = "groups" }, onCalls = { page = "calls" }, onProfile = { page = "profile" }
@@ -75,6 +83,17 @@ fun SaltApp() {
                 else -> ProfileScreen { page = "chats" }
             }
         }
+    }
+}
+
+@Composable
+fun WelcomeScreen() {
+    Column(Modifier.fillMaxSize().background(Color.Black).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Image(painter = painterResource(id = R.drawable.salt_logo), contentDescription = "Salt of Earth", modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f), contentScale = ContentScale.Fit)
+        Spacer(Modifier.height(22.dp))
+        Text("أَنْتُمْ مِلْحُ الأَرْضِ", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(7.dp))
+        Text("متى ٥ : ١٣", color = Lime, fontSize = 14.sp)
     }
 }
 
